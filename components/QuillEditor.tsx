@@ -99,6 +99,7 @@ const QEditor = ({ lng }) => {
     0
   );
   const cursorPositionRef = useRef<number>(0);
+  const selectionLengthRef = useRef<number>(0);
   
   //
   // 初始化 Quill 编辑器
@@ -158,15 +159,29 @@ const QEditor = ({ lng }) => {
     }
   }, [cursorPosition]);
 
-  const getResolvedCursorPosition = () => {
-    if (typeof cursorPositionRef.current === "number") {
-      return cursorPositionRef.current;
-    }
+  const getResolvedSelection = () => {
     const liveSelection = quill?.getSelection();
     if (liveSelection && typeof liveSelection.index === "number") {
-      return liveSelection.index;
+      if (liveSelection.length > 0) {
+        return {
+          index: liveSelection.index,
+          length: liveSelection.length
+        };
+      }
     }
-    return 0;
+    
+    if (typeof cursorPositionRef.current === "number") {
+      return {
+        index: cursorPositionRef.current,
+        length: selectionLengthRef.current
+      };
+    }
+    
+    return { index: 0, length: 0 };
+  };
+
+  const getResolvedCursorPosition = () => {
+    return getResolvedSelection().index;
   };
 
   useEffect(() => {
@@ -195,6 +210,7 @@ const QEditor = ({ lng }) => {
         if (range) {
           // console.log('User has made a new selection', range);
           cursorPositionRef.current = range.index;
+          selectionLengthRef.current = range.length;
           setCursorPosition(range.index); // 更新光标位置
         } else {
           console.log("No selection or cursor in the editor.");
@@ -342,8 +358,9 @@ const QEditor = ({ lng }) => {
     // 创建一个新的 AbortController 实例
     const newController = new AbortController();
     setController(newController);
-    const targetCursorPosition = getResolvedCursorPosition();
-    quill!.setSelection(targetCursorPosition, 0); // 将光标移动到原来的位置
+    const targetSelection = getResolvedSelection();
+    const targetCursorPosition = targetSelection.index;
+    const targetSelectionLength = targetSelection.length;
     setOpenProgressBar(true); //开启进度条
     try {
       if (actionType === "write") {
@@ -357,6 +374,7 @@ const QEditor = ({ lng }) => {
           upsreamUrl,
           prompt,
           targetCursorPosition,
+          targetSelectionLength,
           true,
           newController.signal, // 传递 AbortSignal
         );
@@ -534,6 +552,7 @@ const QEditor = ({ lng }) => {
             800,
           )},搜索到的论文内容:${trimmedMessage},需要完成的论文主题：${topic},请根据搜索到的论文内容完成用户的论文`;
           showExpandableToast(`搜索论文完成，搜索到的论文:${trimmedMessage}`);
+          const currentSelectionLength = i === 0 ? targetSelectionLength : 0;
           await sendMessageToOpenAI(
             content,
             quill!,
@@ -542,6 +561,7 @@ const QEditor = ({ lng }) => {
             upsreamUrl,
             systemPrompt,
             targetCursorPosition,
+            currentSelectionLength,
             true,
             newController.signal, // 传递 AbortSignal
           );
