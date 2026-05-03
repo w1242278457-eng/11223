@@ -26,7 +26,8 @@ const sendMessageToOpenAI = async (
   upsreamUrl: string,
   prompt: string,
   cursorPosition: number | null,
-  useEditorFlag = true, // 新增的标志，用于决定操作
+  selectionLength: number = 0,
+  useEditorFlag = true,
   signal: AbortSignal
 ) => {
   //识别应该使用的模型
@@ -93,11 +94,20 @@ const sendMessageToOpenAI = async (
     if (useEditorFlag && editor && cursorPosition !== null) {
       const reader = response.body!.getReader();
       const decoder = new TextDecoder();
-      //开始前先进行换行
-      // editor.focus();
-      editor.insertText(editor.getSelection(true).index, "\n");
-      await processResult(reader, decoder, editor);
-      //搜索是否有相同的括号编号，如果有相同的则删除到只剩一个
+      
+      let currentCursorPosition = cursorPosition;
+      
+      if (selectionLength > 0) {
+        editor.deleteText(cursorPosition, selectionLength);
+      }
+      
+      editor.setSelection(currentCursorPosition, 0);
+      editor.insertText(currentCursorPosition, "\n");
+      currentCursorPosition += 1;
+      editor.setSelection(currentCursorPosition, 0);
+      
+      await processResult(reader, decoder, editor, currentCursorPosition);
+      
       convertToSuperscript(editor);
       deleteSameBracketNumber(editor, cursorPosition);
       updateBracketNumbersInDeltaKeepSelection(editor);
@@ -127,8 +137,9 @@ const sendMessageToOpenAI = async (
   }
 };
 
-async function processResult(reader, decoder, editor) {
+async function processResult(reader, decoder, editor, initialCursorPosition) {
   let buffer = "";
+  let currentCursorPosition = initialCursorPosition;
   while (true) {
     const { done, value } = await reader.read();
     if (done) {
@@ -161,10 +172,9 @@ async function processResult(reader, decoder, editor) {
               dataObject.choices[0].delta?.content ??
               dataObject.choices[0].message?.content;
             if (content) {
-              // 在当前光标位置插入文本
-              // editor.focus();
-              editor.insertText(editor.getSelection(true).index, content);
-              // console.log("成功插入：", content);
+              editor.insertText(currentCursorPosition, content);
+              currentCursorPosition += content.length;
+              editor.setSelection(currentCursorPosition, 0);
             }
           }
         } catch (error) {
