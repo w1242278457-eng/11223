@@ -159,12 +159,14 @@ const QEditor = ({ lng }) => {
   }, [cursorPosition]);
 
   const getResolvedCursorPosition = () => {
+    if (typeof cursorPositionRef.current === "number") {
+      return cursorPositionRef.current;
+    }
     const liveSelection = quill?.getSelection();
     if (liveSelection && typeof liveSelection.index === "number") {
-      cursorPositionRef.current = liveSelection.index;
       return liveSelection.index;
     }
-    return cursorPositionRef.current;
+    return 0;
   };
 
   useEffect(() => {
